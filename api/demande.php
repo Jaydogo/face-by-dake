@@ -87,4 +87,8 @@ if (!empty($data['email']) && filter_var($data['email'], FILTER_VALIDATE_EMAIL))
   @file_put_contents("$base/$id.json", json_encode($rec, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
 } else $rec['accuse'] = 'sans-email';
 
+// Notification sur l'iPhone (app du BO installée), envoyée après la réponse au visiteur
+require_once __DIR__ . '/push-lib.php';
+push_apres('demandes', 'Nouvelle demande · ' . ($nom ?: 'site'), $sujet, '/admin/#demande=' . $id, 'demande-' . $id);
+
 reply(200, ['ok' => true, 'id' => $id]);

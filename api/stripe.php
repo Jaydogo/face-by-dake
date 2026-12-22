@@ -77,6 +77,8 @@ function acompte_paye($id, $session) {
     . ($nom ? "Client : $nom\n" : '') . 'Séance : ' . ($d['data']['formule'] ?? '') . "\n\nBack office : https://" . ($_SERVER['HTTP_HOST'] ?? '') . "/admin/";
   @mail('contact@dake.studio', '=?UTF-8?B?' . base64_encode($sujet) . '?=', $corps, "From: =?UTF-8?B?" . base64_encode('DAKÉ©') . "?= <contact@dake.studio>\r\nContent-Type: text/plain; charset=utf-8");
   acompte_merci($d, $cur, $montant);
+  require_once __DIR__ . '/push-lib.php';
+  push_apres('paiements', 'Acompte reçu · ' . number_format($montant, 2, ',', ' ') . ' €', ($nom ?: 'Un client') . ' a payé son acompte' . ($cur['acompte']['mode'] === 'test' ? ' (test)' : '') . '. Le créneau est bloqué.', '/admin/', 'acompte-' . $id);
   return true;
 }
 
