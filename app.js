@@ -171,6 +171,8 @@ $$('video.loop').forEach(v => {
    ========================================================= */
 const A = CONFIG.analytics;
 const stat = (name, data) => { try { if (window.umami) window.umami.track(name, data); } catch (_) {} };
+// Compteur maison, sans cookie : affiché dans le BO, Suivi › Site
+{ const dv = document.createElement('script'); dv.defer = true; dv.src = 'https://staging.dake.studio/dake-visites.js'; document.head.appendChild(dv); }
 if (A.umamiId) {
   const sc = document.createElement('script');
   sc.defer = true; sc.src = A.umamiSrc; sc.dataset.websiteId = A.umamiId;
