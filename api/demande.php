@@ -66,19 +66,77 @@ $rec = [
 ];
 if (!@file_put_contents("$base/$id.json", json_encode($rec, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX)) reply(500, ['ok' => false]);
 
-// Notification par e-mail (le récapitulatif complet est dans le back office)
+// Notification à contact@ : même mise en page que les e-mails clients, l'essentiel en haut,
+// e-mail / téléphone / Instagram cliquables, bouton vers le back office. « Répondre » écrit au client.
 $nom = trim(($data['prenom'] ?? '') . ' ' . ($data['nom'] ?? ''));
 $quoi = $type === 'seance' ? 'Séance' : ($type === 'projet' ? 'Projet de marque' : 'Demande');
-$sujet = "Nouvelle demande · $quoi" . ($nom ? " · $nom" : '');
-if (str_starts_with($_SERVER['HTTP_HOST'] ?? '', 'staging.')) $sujet = '[TEST] ' . $sujet;
-$lignes = ["$quoi · reçue le " . date('d/m/Y à H:i') . " (via $canal)", ''];
-foreach ($data as $k => $v) $lignes[] = ucfirst(str_replace('_', ' ', $k)) . ' : ' . (is_array($v) ? implode(', ', $v) : (is_bool($v) ? ($v ? 'oui' : 'non') : $v));
-// Toutes les demandes (dake.studio, face.dake.studio, site de test) arrivent dans le même back office
-$bo = str_starts_with($_SERVER['HTTP_HOST'] ?? '', 'staging.') ? 'https://staging.dake.studio/admin/' : 'https://face.dake.studio/admin/';
-$lignes[] = ''; $lignes[] = 'Back office : ' . $bo;
-$headers = "From: =?UTF-8?B?" . base64_encode('DAKÉ©') . "?= <contact@dake.studio>\r\nContent-Type: text/plain; charset=utf-8";
-if (!empty($data['email']) && filter_var($data['email'], FILTER_VALIDATE_EMAIL)) $headers .= "\r\nReply-To: " . $data['email'];
-@mail('contact@dake.studio', '=?UTF-8?B?' . base64_encode($sujet) . '?=', implode("\n", $lignes), $headers);
+$staging = str_starts_with($_SERVER['HTTP_HOST'] ?? '', 'staging.');
+$sujet = ($staging ? '[TEST] ' : '') . "Nouvelle demande · $quoi" . ($nom ? " · $nom" : '');
+// Date du formulaire (2026-11-12) écrite en toutes lettres : « jeudi 12 novembre 2026 »
+function jour_fr($v) {
+  if (!is_string($v) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m)) return $v;
+  $j = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  $mo = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  $t = mktime(12, 0, 0, (int)$m[2], (int)$m[3], (int)$m[1]);
+  return $j[(int)date('w', $t)] . ' ' . (int)$m[3] . ' ' . $mo[(int)$m[2] - 1] . ' ' . $m[1];
+}
+$txt = fn($v) => is_array($v) ? implode(', ', array_filter($v, fn($x) => $x !== '')) : (is_bool($v) ? ($v ? 'oui' : 'non') : trim((string)$v));
+$v = fn($k) => $txt($data[$k] ?? '');
+$bo = $staging ? 'https://staging.dake.studio/admin/' : 'https://face.dake.studio/admin/';
+// Contact cliquable
+$ig = ltrim($v('instagram'), '@');
+$contact = array_values(array_filter([
+  $v('email') ? ['E-mail', $v('email'), 'mailto:' . $v('email')] : null,
+  $v('telephone') ? ['Téléphone', $v('telephone'), 'tel:' . preg_replace('/[^\d+]/', '', $v('telephone'))] : null,
+  $ig ? ['Instagram', '@' . $ig, 'https://instagram.com/' . rawurlencode($ig)] : null,
+]));
+if ($type === 'seance') {
+  $formule = preg_replace('/\s*\(([^)]*€[^)]*)\)\s*$/u', ' · $1', $v('formule'));
+  $hs = str_replace('.', ',', (string)round((float)($data['heures_sup'] ?? 0), 2));
+  $quand = trim(jour_fr($v('date')) . ($v('moment') ? ', ' . $v('moment') : '')) . (!empty($data['flexible']) ? ' · flexible' : '');
+  $art = ['polas' => 'des Polas', 'decouverte' => 'un Book Découverte', 'book' => 'un Book', 'signature' => 'un Book Signature', 'demo' => 'une Scène de jeu'][$v('offre')] ?? null;
+  $nomF = trim(preg_replace('/\s*\([^)]*€[^)]*\)\s*$/u', '', $v('formule')));
+  // Formule ajoutée ou renommée dans le back office : son nom tel quel
+  if (!in_array($nomF, ['Polas / Digitals', 'Book Découverte', 'Starter Book', 'Book', 'Book Signature', 'Signature Book', 'Scène de jeu', 'Acting scene'], true)) $art = '';
+  if (!$art) $art = $nomF !== '' ? 'réserver « ' . $nomF . ' »' : 'une séance';
+  $titre = ($v('prenom') ?: 'Quelqu’un') . " veut $art.";
+  $details = array_values(array_filter([
+    ['Séance', $formule . ($hs ? " + $hs h" : '')],
+    $v('options') ? ['Options', $v('options')] : null,
+    $v('demandes') ? ['Demandes', $v('demandes')] : null,
+    ['Date', $quand],
+    $v('total') ? ['Total', $v('total') . ($v('acompte') ? ' · acompte ' . $v('acompte') : '')] : null,
+    ['Nom', $nom],
+    ...$contact,
+    ($v('profil') || $v('objectif')) ? ['Profil', implode(' · ', array_filter([$v('profil'), $v('objectif')]))] : null,
+  ], fn($r) => $r && $r[1] !== ''));
+} else {
+  $titre = ($v('prenom') ?: 'Quelqu’un') . ($v('production') ? ' propose un projet : ' . $v('production') . '.' : ' a envoyé une demande.');
+  $known = ['production', 'talents', 'casting_par_dake', 'livrables', 'diffusion', 'periode', 'flexible', 'lieu', 'budget', 'prenom', 'nom', 'role', 'email', 'telephone', 'instagram', 'brief', 'message'];
+  $details = array_values(array_filter([
+    $v('production') ? ['Production', $v('production')] : null,
+    ($v('talents') || !empty($data['casting_par_dake'])) ? ['Casting', implode(' + ', array_filter([$v('talents'), !empty($data['casting_par_dake']) ? 'casting par DAKÉ©' : '']))] : null,
+    $v('livrables') ? ['Livrables', $v('livrables')] : null,
+    $v('diffusion') ? ['Diffusion', $v('diffusion')] : null,
+    ($v('periode') || !empty($data['flexible'])) ? ['Période', trim(jour_fr($v('periode')) . (!empty($data['flexible']) ? ' · flexible' : ''), ' ·')] : null,
+    $v('lieu') ? ['Lieu', $v('lieu')] : null,
+    $v('budget') ? ['Budget', $v('budget')] : null,
+    ['Nom', implode(', ', array_filter([$nom, $v('role')]))],
+    ...$contact,
+    // Champs d'un autre formulaire : affichés tels quels
+    ...array_map(fn($k) => [ucfirst(str_replace('_', ' ', $k)), $txt($data[$k])], array_values(array_filter(array_keys($data), fn($k) => !in_array($k, $known, true) && $txt($data[$k]) !== ''))),
+  ], fn($r) => $r && $r[1] !== ''));
+}
+$blocs = array_values(array_filter([
+  ['titre' => $titre],
+  "$quoi " . ($type === 'projet' ? 'reçu' : 'reçue') . ' le ' . date('d/m/Y à H:i') . ($canal !== 'site' ? " (via $canal)" : ' depuis ' . ($rec['site'] ?: 'le site')) . '.',
+  ['details' => $details],
+  $v('brief') ? "Brief :\n" . $v('brief') : '',
+  $v('message') ? "Message :\n" . $v('message') : '',
+  ['cta' => 'Ouvrir dans le back office', 'url' => $bo, 'note' => $v('email') ? 'Répondre à cet e-mail écrit directement à ' . ($v('prenom') ?: 'la personne') : ''],
+]));
+$hdr = !empty($data['email']) && filter_var($data['email'], FILTER_VALIDATE_EMAIL) ? ['Reply-To' => $data['email']] : [];
+dake_mail('contact@dake.studio', $sujet, 'Nouvelle demande', $blocs, $hdr, false);
 
 // Accusé de réception au visiteur (voir dake_accuse dans dake-mail.php)
 // Le résultat est gardé dans la demande : le back office peut dire si le mail est parti

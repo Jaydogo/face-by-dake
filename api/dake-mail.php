@@ -71,7 +71,7 @@ function dake_mail($to, $subject, $label, $blocks, $extraHeaders = [], $test = n
   $corps = "--$b\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($plain))
     . "--$b\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html))
     . "--$b--";
-  $headers = "From: =?UTF-8?B?" . base64_encode('DAKÉ©') . "?= <contact@dake.studio>\r\nReply-To: contact@dake.studio\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"$b\"";
+  $headers = "From: =?UTF-8?B?" . base64_encode('DAKÉ©') . "?= <contact@dake.studio>" . (isset($extraHeaders['Reply-To']) ? '' : "\r\nReply-To: contact@dake.studio") . "\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"$b\"";
   foreach ($extraHeaders as $k => $v) $headers .= "\r\n$k: $v";
   return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $corps, $headers);
 }
