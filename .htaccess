@@ -15,6 +15,14 @@ RewriteRule ^talents(/|$) - [R=404,L]
 # Tant que la refonte n'est pas en ligne, les séances sont sur l'accueil : redirection temporaire (302).
 RewriteRule ^seances/?$ /#seances [R=302,NE,L]
 RewriteRule ^seances/en\.html$ /en.html#seances [R=302,NE,L]
+# Transferts de fichiers : les liens des clients en dake.studio, servis par transfert.php en attendant la refonte
+RewriteRule ^t/[a-z0-9]{12}/?$ transfert.php [END]
+RewriteRule ^api/transfert\.php$ transfert.php [END]
+RewriteRule ^transfert/[a-z0-9-]+\.(js|css)$ transfert.php [END]
+RewriteRule ^(dake-foot\.(js|css)|favicon-96\.png)$ transfert.php [END]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^[a-z0-9]+(-[a-z0-9]+)*-(?=[a-z]*[0-9])[a-z0-9]{6}/?$ transfert.php [END]
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
